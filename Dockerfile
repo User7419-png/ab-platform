@@ -1,17 +1,15 @@
-FROM freepascal/fpc:3.2.2-focal-full AS build
+FROM python:3.11-slim
 WORKDIR /app
-COPY src/server.pas .
-RUN fpc -O2 -Xs server.pas
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+# Запрет на создание .pyc файлов и буферизацию вывода (для логирования)
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 
-WORKDIR /app
-COPY --from=build /app/server /app/server
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-RUN setcap 'cap_net_bind_service=+ep' /app/server
+COPY . .
 
-USER 65534:65534
 EXPOSE 80
-CMD ["/app/server"]
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "80"]
