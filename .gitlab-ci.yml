@@ -1,0 +1,21 @@
+stages:
+  - test
+
+test:
+  stage: test
+  image: docker:27.5.1
+  services:
+    - name: docker:27.5.1-dind
+  variables:
+    DOCKER_HOST: "tcp://docker:2376"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "/certs/client"
+  script:
+    - for i in {1..10}; do docker info && break || sleep 2; done
+
+    - docker compose up -d --wait
+
+    - docker run --network lotty_net curlimages/curl:8.18.0 -f http://localhost:8000/health
+  after_script:
+    -docker compose logs || true
+    -docker compose down -v || true

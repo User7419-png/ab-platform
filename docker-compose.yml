@@ -1,9 +1,10 @@
 services:
   api:
+    platform: linux/amd64
     build: .
     container_name: lotty_api
     ports:
-      - "80:80"
+      - "8000:8000"
     environment:
       - POSTGRES_SERVER=db
       - POSTGRES_USER=lotty
@@ -16,7 +17,7 @@ services:
       - lotty_net
 
   db:
-    image: postgres:18.2-alpine
+    image: postgres:18.2-bookworm
     container_name: lotty_db
     restart: always
     environment:
@@ -25,14 +26,20 @@ services:
       POSTGRES_DB: lotty_db
     ports:
       - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lotty"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 15s
     networks:
       - lotty_net
 
 networks:
   lotty_net:
     driver: bridge
+
+volumes:
+  postgres_data:
