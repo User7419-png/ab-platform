@@ -6,6 +6,9 @@ test:
   image: docker:27.5.1
   services:
     - name: docker:27.5.1-dind
+      command: [
+        "--registry-mirror=https://dockerhub.timeweb.cloud"
+      ]
   variables:
     DOCKER_HOST: "tcp://docker:2376"
     DOCKER_TLS_VERIFY: "1"
