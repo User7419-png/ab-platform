@@ -4,6 +4,7 @@ WORKDIR /app
 # Запрет на создание .pyc файлов и буферизацию вывода (для логирования)
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV PIP_DEFAULT_TIMEOUT=100
 
 COPY requirements.txt .
 

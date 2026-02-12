@@ -18,7 +18,7 @@ test:
 
     - docker compose up -d --wait
 
-    - docker run --network lotty_net curlimages/curl:8.18.0 -f http://localhost:8000/health
+    - docker compose exec -T api curl -f http://localhost:8000/health
   after_script:
     - docker compose logs
     - docker compose down -v
