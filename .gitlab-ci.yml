@@ -17,5 +17,5 @@ test:
 
     - docker run --network lotty_net curlimages/curl:8.18.0 -f http://localhost:8000/health
   after_script:
-    -docker compose logs || true
-    -docker compose down -v || true
+    - docker compose logs
+    - docker compose down -v
