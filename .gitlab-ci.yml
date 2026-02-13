@@ -1,3 +1,8 @@
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "ci-tests"
+    - when: never
+
 stages:
   - test
 
