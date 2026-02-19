@@ -11,7 +11,7 @@ from app.schemas.schemas import ExperimentCreate, FlagCreate
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
 @router.post("/flags", status_code=status.HTTP_201_CREATED)
-async def create_flag(data: ExperimentCreate, db: AsyncSession = Depends(get_db)):
+async def create_flag(data: FlagCreate, db: AsyncSession = Depends(get_db)):
     """Создание базового флага"""
     existing = await db.execute(select(Flag).where(Flag.key == data.key))
     if existing.scalar_one_or_none():
