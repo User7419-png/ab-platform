@@ -1,9 +1,9 @@
-from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import List, Optional, Any, Dict
+from typing import Any
+from pydantic import BaseModel, Field, model_validator
 from app.models.models import ExperimentStatus
 
-# === Схемы для вариантов ===
 
+# === Схемы для вариантов ===
 class VariantBase(BaseModel):
     variant_name: str = Field(..., json_schema_extra={"example": "B"})
     value: str = Field(..., json_schema_extra={"example": "red"})
@@ -13,14 +13,14 @@ class VariantBase(BaseModel):
 class VariantCreate(VariantBase):
     pass
 
-# === Схема для версий эксперимента ===
 
+# === Схема для версий эксперимента ===
 class ExperimentVersionCreate(BaseModel):
     traffic_share: float = Field(default=1.0, ge=0, le=1.0, description="Доля всей аудитории")
     status: ExperimentStatus = Field(default=ExperimentStatus.DRAFT)
-    variants: List[VariantCreate]
-    targeting_rules: Optional[Dict[str, Any]] = None
-    metrics_config: Optional[Dict[str, Any]] = None
+    variants: list[VariantCreate]
+    targeting_rules: dict[str, Any] | None = None
+    metrics_config: dict[str, Any] | None = None
 
     @model_validator(mode='after')
     def validate_logic(self) -> 'ExperimentVersionCreate':
@@ -35,20 +35,27 @@ class ExperimentVersionCreate(BaseModel):
         total_weight = sum(v.weight for v in self.variants)
         if abs(total_weight - self.traffic_share) > 1e-6:
             raise ValueError(
-                f"Сумма весов ({total_weight}) должна совпадать с долей аудитории ({self.traffic_share})"
+                f"Сумма весов ({total_weight}) != доле трафика ({self.traffic_share})"
             )
         return self
 
-# === Схемы для создания эксперимента ===
 
+# === Схемы для создания эксперимента ===
 class ExperimentCreate(BaseModel):
     flag_key: str = Field(..., min_length=1)
     name: str = Field(..., min_length=1, description="Человекочитаемое название")
-    conflict_domain: Optional[str] = None
+    conflict_domain: str | None = None
     initial_version: ExperimentVersionCreate
 
-# === Схемы для API ответов ===
 
+# === Схемы для входящих запросов ===
+class DecideRequest(BaseModel):
+    entity_id: str = Field(..., min_length=1, json_schema_extra={"example": "user_123"})
+    flag_key: str = Field(..., min_length=1, json_schema_extra={"example": "new_button_color"})
+    context: dict[str, Any] = Field(default_factory=dict, description="Контекст пользователя для таргетинга")
+
+
+# === Схемы для API ответов ===
 class DecideResponse(BaseModel):
     decision_id: str = Field(..., description="ID для связи событий")
     variant_id: str
