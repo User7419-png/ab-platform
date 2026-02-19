@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from app.db.session import engine
 from app.models.models import Base
-from app.routers import admin, decide
+from app.routers import admin, decide, events
 
 
 @asynccontextmanager
@@ -23,6 +23,7 @@ app = FastAPI(
 # Подключаем роутеры
 app.include_router(admin.router)
 app.include_router(decide.router)
+app.include_router(events.router)
 
 @app.get("/health", tags=["System"])
 async def health_check():
