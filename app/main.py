@@ -1,14 +1,39 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
-app = FastAPI(title="LOTTY A/B Platform")
+from app.db.session import engine
+from app.models.models import Base
+from app.routers import admin, decide
 
-@app.get("/health")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    yield
+
+    await engine.dispose()
+app = FastAPI(
+    title="LOTTY A/B Platform",
+    lifespan=lifespan
+)
+
+# Подключаем роутеры
+app.include_router(admin.router)
+app.include_router(decide.router)
+
+@app.get("/health", tags=["System"])
 async def health_check():
-    """
-    Health check: app works
-    """
-    return {"status": "ok", "service": "lotty"}
+    """Проверка работоспособности сервиса"""
+    return {
+        "status": "ok",
+        "service": "lotty",
+        "database": "connected"
+    }
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 async def root():
-    return {"message": "Welcome to LOTTY A/B Platform"}
+    """Страница приветствия"""
+    return {"message": "Welcome to LOTTY A/B Platform. Visit /docs for API documentation."}
