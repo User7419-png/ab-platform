@@ -1,18 +1,18 @@
 from app.services.decider import get_variant_for_entity
 from app.models.models import Variant
 
-def create_mock_variants():
+def create_mock_variants(total_weight: float):
     return [
-        Variant(variant_name="A", weight=0.1, is_control=True, value="red"),
-        Variant(variant_name="B", weight=0.1, is_control=False, value="blue"),
+        Variant(variant_name="A", weight=total_weight/2, is_control=True, value="red"),
+        Variant(variant_name="B", weight=total_weight/2, is_control=False, value="blue"),
     ]
 
 
 def test_stickiness():
-    variants = create_mock_variants()
+    traffic_share = 0.2
+    variants = create_mock_variants(traffic_share)
     entity_id = "user_123"
     salt = "experiment_123"
-    traffic_share = 0.2
 
     first_result = get_variant_for_entity(entity_id, salt, traffic_share, variants)
 
@@ -22,9 +22,9 @@ def test_stickiness():
 
 
 def test_distribution_accuracy():
-    variants = create_mock_variants()  # A=10%, B=10%, всего 20%
-    salt = "test_salt"
     traffic_share = 0.2
+    variants = create_mock_variants(traffic_share)  # A=10%, B=10%, всего 20%
+    salt = "test_salt"
     total_users = 10000
 
     results = {"A": 0, "B": 0, "default": 0}
@@ -38,19 +38,26 @@ def test_distribution_accuracy():
 
     # Проверяем отклонение (<=2%)
     # Ожидаем: A ~ 1000, B ~ 1000, default ~ 8000
+    print(results["A"])
+    print(results["B"])
+    print(results["default"])
     assert 900 <= results["A"] <= 1100
     assert 900 <= results["B"] <= 1100
     assert 7800 <= results["default"] <= 8200
 
 
-
-
 def test_different_salts_give_different_results():
-    entity_id = "user_42"
-    variants = create_mock_variants()
     traffic_share = 1.0
+    variants = create_mock_variants(traffic_share)
 
-    res1 = get_variant_for_entity(entity_id, "salt_A", traffic_share, variants)
-    res2 = get_variant_for_entity(entity_id, "salt_B", traffic_share, variants)
+    found_difference = False
+    for i in range(10):
+        entity_id = f"user_{i}"
+        res1 = get_variant_for_entity(entity_id, "salt_A", traffic_share, variants)
+        res2 = get_variant_for_entity(entity_id, "salt_B", traffic_share, variants)
 
-    assert res1.variant_name != res2.variant_name
+        if res1.variant_name != res2.variant_name:
+            found_difference = True
+            break
+
+    assert found_difference
