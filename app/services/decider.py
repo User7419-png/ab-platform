@@ -18,12 +18,11 @@ def get_variant_for_entity(entity_id: str, salt: str, traffic_share: float, vari
     if bucket >= traffic_share:
         return None
 
-    variant_bucket = bucket / traffic_share
 
     cumulative_weight = 0.0
     for variant in variants:
         cumulative_weight += variant.weight
-        if variant_bucket <= cumulative_weight:
+        if bucket < cumulative_weight:
             return variant
 
-    return variants[0]
+    return None
