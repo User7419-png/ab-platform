@@ -1,7 +1,8 @@
-from datetime import datetime
+from datetime import datetime, UTC
 from enum import Enum
 from typing import List, Optional
-from sqlalchemy import String, Float, ForeignKey, JSON, Enum as SQLEnum
+
+from sqlalchemy import DateTime, String, Float, ForeignKey, JSON, Enum as SQLEnum
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -53,7 +54,7 @@ class ExperimentVersion(Base):
     salt: Mapped[str] = mapped_column(String(64)) # Для уникальности хеша
     targeting_rules: Mapped[Optional[dict]] = mapped_column(JSON)
     metrics_config: Mapped[Optional[dict]] = mapped_column(JSON)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 
     experiment: Mapped["Experiment"] = relationship(back_populates="versions")
     variants: Mapped[List["Variant"]] = relationship(back_populates="version")
