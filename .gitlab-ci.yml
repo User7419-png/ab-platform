@@ -26,7 +26,11 @@ test:
 
     - docker compose up -d --wait
 
-    - docker compose exec -T api curl -f http://localhost/health
+    - docker compose exec -T api curl --retry 5 --retry-delay 2 -f http://localhost/health
+
+    - docker compose exec -T api python seed_data.py
+
+    - docker compose exec -T api pytest tests/test_api.py tests/test_decider.py
   after_script:
     - docker compose logs
     - docker compose down -v
