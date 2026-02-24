@@ -19,6 +19,8 @@ async def session_fixture():
     async with session_factory() as session:
         yield session
 
+        await session.rollback()
+
     await engine.dispose()
 
 
@@ -118,7 +120,7 @@ async def test_decide_returns_default_for_no_active_experiment():
         flag_key = f"default_test_{random.randint(1, 999)}"
         await ac.post("/admin/flags", json={"key": flag_key, "default_value": "global_off"})
 
-        #Без создания эксперимента, сразу в /decide. Ожидается default_value
+        # Без создания эксперимента, сразу в /decide. Ожидается default_value
         res = await ac.post("/decide", json={"entity_id": "u1", "flag_key": flag_key})
         assert res.status_code == 200
         assert res.json()["value"] == "global_off"
