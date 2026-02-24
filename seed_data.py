@@ -4,14 +4,49 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
-from app.models.models import Flag, Experiment, ExperimentVersion, ExperimentStatus, Variant
+from app.models.models import Base, Flag, Experiment, ExperimentVersion, ExperimentStatus, Variant
 
 
 async def seed():
     engine = create_async_engine(str(settings.DATABASE_URL))
+
+    print("🏗️ Проверка и создание таблиц...")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+
     async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async with async_session() as session:
+        # Флаг для теста RPS
+        print("🌱 Наполнение новыми данными...")
+        flag_show_discount = Flag(
+            key="show_discount",
+            description="Тестовый флаг для бенчмарка",
+            default_value="false"
+        )
+        session.add(flag_show_discount)
+        await session.flush()
+
+        exp_benchmark = Experiment(flag_id=flag_show_discount.id, name="Benchmark Experiment")
+        session.add(exp_benchmark)
+        await session.flush()
+
+        v_bench = ExperimentVersion(
+            experiment_id=exp_benchmark.id,
+            status=ExperimentStatus.ACTIVE,
+            traffic_share=1.0,
+            salt="stable_salt_for_bench",  # Фиксированная соль для стабильности хэша
+            version_number=1
+        )
+        session.add(v_bench)
+        await session.flush()
+
+        session.add_all([
+            Variant(version_id=v_bench.id, variant_name="control", value="false", weight=0.5, is_control=True),
+            Variant(version_id=v_bench.id, variant_name="test", value="true", weight=0.5, is_control=False)
+        ])
+
         # Создаем флаг
         flag_discount = Flag(key="discount_rate", description="Размер скидки в корзине", default_value="0%")
         session.add(flag_discount)
