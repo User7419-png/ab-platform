@@ -3,8 +3,12 @@ services:
     platform: linux/amd64
     build: .
     container_name: lotty_api
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
     ports:
-      - "8000:8000"
+      - "80:80"
     environment:
       - POSTGRES_SERVER=db
       - POSTGRES_USER=lotty
