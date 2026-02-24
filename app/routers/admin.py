@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.models.models import Flag, Experiment, ExperimentVersion, Variant
+from app.models.models import Flag, Experiment, ExperimentVersion, ExperimentStatus, Variant
 from app.schemas.schemas import ExperimentCreate, FlagCreate
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -86,3 +86,21 @@ async def create_experiment(data: ExperimentCreate, db: AsyncSession = Depends(g
         "status": new_version.status,
         "flag_key": flag.key
     }
+
+
+@router.patch("/experiments/{exp_id}/status")
+async def update_experiment_status(exp_id: int, new_status: ExperimentStatus, db: AsyncSession = Depends(get_db)):
+    stmt = select(ExperimentVersion).where(ExperimentVersion.experiment_id == exp_id).order_by(
+        ExperimentVersion.version_number.desc())
+    result = await db.execute(stmt)
+    version = result.scalar_one_or_none()
+
+    if not version:
+        raise HTTPException(status_code=404, detail="Version not found")
+
+    if version.status == ExperimentStatus.DRAFT and new_status == ExperimentStatus.ACTIVE:
+        raise HTTPException(status_code=400, detail="Experiment must be REVIEWED and APPROVED first")
+
+    version.status = new_status
+    await db.commit()
+    return {"experiment_id": exp_id, "new_status": version.status}
