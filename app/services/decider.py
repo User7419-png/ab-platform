@@ -1,4 +1,4 @@
-import hashlib
+import mmh3
 from typing import TypeVar
 from app.models.models import Variant
 
@@ -34,9 +34,9 @@ def get_variant_for_entity(
     if not variants or traffic_share <= 0:
         return None
 
-    combined_key = f"{salt}:{entity_id}".encode('utf-8')
-    hash_hex = hashlib.md5(combined_key).hexdigest()
-    hash_int = int(hash_hex, 16)
+    salt_seed = mmh3.hash(salt, signed=False)
+
+    hash_int = mmh3.hash(entity_id, seed=salt_seed, signed=False)
 
     user_bucket = (hash_int % 10000) / 10000.0
 
