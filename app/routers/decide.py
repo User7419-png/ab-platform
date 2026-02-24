@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db
-from app.models.models import Flag, Experiment, ExperimentVersion, ExperimentStatus
+from app.models.models import Flag, Experiment, ExperimentVersion, ExperimentStatus, Exposure
 from app.schemas.schemas import DecideRequest, DecideResponse
 from app.services.decider import get_variant_for_entity
 
@@ -41,34 +41,48 @@ async def decide(request: DecideRequest, db: AsyncSession = Depends(get_db)) -> 
 
     decision_id = str(uuid.uuid4())
 
-    # Если теста нет - возвращаем default_value
     if not active_version:
         return DecideResponse(
             decision_id=decision_id,
-            variant_id="default",
+            variant_name="default",
             value=flag.default_value,
             is_default=True
         )
+    chosen_variant = None
+    if active_version:
+        chosen_variant = get_variant_for_entity(
+            entity_id=request.entity_id,
+            salt=active_version.salt,
+            traffic_share=active_version.traffic_share,
+            variants=active_version.variants,
+            targeting_rules=active_version.targeting_rules,
+            entity_context=request.context
+        )
 
-    # Алгоритм распределения
-    chosen_variant = get_variant_for_entity(
-        entity_id=request.entity_id,
-        salt=active_version.salt,
-        traffic_share=active_version.traffic_share,
-        variants=active_version.variants
-    )
 
+    # Если теста нет - возвращаем default_value
     if not chosen_variant:
         return DecideResponse(
             decision_id=decision_id,
-            variant_id="default",
+            variant_name="default",
             value=flag.default_value,
             is_default=True
         )
 
+    new_exposure = Exposure(
+        decision_id=decision_id,
+        entity_id=request.entity_id,
+        experiment_id=active_version.experiment_id,
+        variant_id=chosen_variant.id
+    )
+    db.add(new_exposure)
+    await db.commit()
+
     return DecideResponse(
         decision_id=decision_id,
-        variant_id=chosen_variant.variant_name,
+        variant_name=chosen_variant.variant_name,
         value=chosen_variant.value,
+        experiment_id=active_version.experiment_id,
+        version_number=active_version.version_number,
         is_default=False
     )
