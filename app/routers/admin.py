@@ -1,11 +1,11 @@
 import secrets
-
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from datetime import datetime, UTC, timedelta
+from fastapi import APIRouter, Depends, Query,HTTPException, status
+from sqlalchemy import func, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.models.models import Flag, Experiment, ExperimentVersion, ExperimentStatus, Variant
+from app.models.models import Flag, Experiment, ExperimentVersion, ExperimentStatus, Variant, Exposure, Event
 from app.schemas.schemas import ExperimentCreate, FlagCreate
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -98,9 +98,112 @@ async def update_experiment_status(exp_id: int, new_status: ExperimentStatus, db
     if not version:
         raise HTTPException(status_code=404, detail="Version not found")
 
-    if version.status == ExperimentStatus.DRAFT and new_status == ExperimentStatus.ACTIVE:
-        raise HTTPException(status_code=400, detail="Experiment must be REVIEWED and APPROVED first")
+    ALLOWED_TRANSITIONS = {
+        ExperimentStatus.DRAFT: [ExperimentStatus.REVIEW, ExperimentStatus.ARCHIVED],
+        ExperimentStatus.REVIEW: [ExperimentStatus.APPROVED, ExperimentStatus.REJECTED],
+        ExperimentStatus.APPROVED: [ExperimentStatus.ACTIVE, ExperimentStatus.DRAFT],
+        ExperimentStatus.ACTIVE: [ExperimentStatus.PAUSED, ExperimentStatus.FINISHED],
+        ExperimentStatus.PAUSED: [ExperimentStatus.ACTIVE, ExperimentStatus.FINISHED],
+    }
+    
+    current = version.status
+    allowed = ALLOWED_TRANSITIONS.get(current, [])
+
+    if new_status not in allowed:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid transition: {current} -> {new_status}. Allowed: {[s.value for s in allowed]}"
+        )
 
     version.status = new_status
     await db.commit()
     return {"experiment_id": exp_id, "new_status": version.status}
+
+
+@router.get("/experiments/{exp_id}/report")
+async def get_experiment_report(
+    exp_id: int,
+    start_date: datetime = Query(None),
+    end_date: datetime = Query(None),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    C-Report: FX-1. Сценарий получения агрегированной аналитики.
+    Считает конверсию по каждому варианту, окно отчёта и ConversionRate.
+    """
+
+    if not end_date:
+        end_date = datetime.now(UTC)
+
+    if not start_date:
+        start_date = end_date - timedelta(days=7)
+
+    query = (
+        select(
+            Variant.variant_name,
+            Variant.is_control,
+            func.count(Exposure.id).label("exposures"),
+            func.count(Event.id).filter(Event.event_type == 'conversion').label("conversions")
+        )
+        .join(Exposure, Variant.id == Exposure.variant_id)
+        .outerjoin(Event, Exposure.decision_id == Event.decision_id)
+        .where(Exposure.experiment_id == exp_id)
+        .where(Exposure.timestamp >= start_date)
+        .where(Exposure.timestamp < end_date)
+        .group_by(Variant.variant_name, Variant.is_control)
+    )
+
+    result = await db.execute(query)
+    rows = result.all()
+
+
+    control_cr = 0.0
+    for row in rows:
+        if row.is_control:
+            control_cr = (row.conversions / row.exposures) if row.exposures > 0 else 0.0
+            break
+
+    if control_cr == 0.0 and rows:
+        first_row = rows[0]
+        control_cr = (first_row.conversions / first_row.exposures) if first_row.exposures > 0 else 0.0
+
+    report = []
+    for row in rows:
+        current_cr = (row.conversions / row.exposures) if row.exposures > 0 else 0
+
+        lift = 0.0
+        if control_cr > 0:
+            lift = (current_cr - control_cr) / control_cr
+
+        if row.is_control:
+            status = "CONTROL"
+        elif lift > 0.05:       # Прирост >5%
+            status = "WINNER"
+        elif lift < -0.05:      # Просадка >5%
+            status = "LOSER"
+        else:
+            status = "NEUTRAL"
+
+        report.append({
+            "variant": row.variant_name,
+            "is_control": row.is_control,
+            "stats": {
+                "exposures": row.exposures,
+                "conversions": row.conversions,
+                "cr": round(current_cr, 4)
+            },
+            "analysis": {
+                "lift_percent": f"{round(lift * 100, 2)}%",
+                "status": status
+            }
+        })
+
+    return {
+        "experiment_id": exp_id,
+        "reporting_period": {"from": start_date, "to": end_date},
+        "summary": {
+            "total_exposures": sum(r.exposures for r in rows),
+            "control_cr_reference": round(control_cr, 4)
+        },
+        "data": report
+    }
