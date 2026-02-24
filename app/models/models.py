@@ -93,3 +93,14 @@ class Exposure(Base):
         default=lambda: datetime.now(UTC),
         index=True
     )
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    decision_id: Mapped[str] = mapped_column(String(64), index=True)
+    event_type: Mapped[str] = mapped_column(String(32)) # exposure / conversion
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    properties: Mapped[dict] = mapped_column(JSON, default=dict)
+
