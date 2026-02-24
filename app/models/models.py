@@ -2,7 +2,7 @@ from datetime import datetime, UTC
 from enum import Enum
 from typing import List, Optional
 
-from sqlalchemy import DateTime, String, Float, ForeignKey, JSON, Enum as SQLEnum
+from sqlalchemy import DateTime, String, Float, ForeignKey, JSON, Enum as SQLEnum, BigInteger
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -51,7 +51,7 @@ class ExperimentVersion(Base):
     version_number: Mapped[int] = mapped_column(default=1)
     status: Mapped[ExperimentStatus] = mapped_column(SQLEnum(ExperimentStatus))
     traffic_share: Mapped[float] = mapped_column(Float, default=1.0)
-    salt: Mapped[str] = mapped_column(String(64)) # Для уникальности хеша
+    salt: Mapped[str] = mapped_column(String(64))
     targeting_rules: Mapped[Optional[dict]] = mapped_column(JSON)
     metrics_config: Mapped[Optional[dict]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
@@ -72,3 +72,24 @@ class Variant(Base):
     is_control: Mapped[bool] = mapped_column(default=False)
 
     version: Mapped["ExperimentVersion"] = relationship(back_populates="variants")
+
+
+class Exposure(Base):
+    """
+    Таблица для фиксации факта показа варианта пользователю.
+    Используется для связки кликов/конверсий с конкретным решением.
+    """
+    __tablename__ = "exposures"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    decision_id: Mapped[str] = mapped_column(String(64), index=True, unique=True)
+    entity_id: Mapped[str] = mapped_column(String(128), index=True)
+
+    experiment_id: Mapped[int] = mapped_column(ForeignKey("experiments.id"), index=True)
+    variant_id: Mapped[int] = mapped_column(ForeignKey("variants.id"), index=True)
+
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        index=True
+    )
