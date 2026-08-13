@@ -183,8 +183,11 @@ async def get_experiment_report(
         p_value = 1.0
         is_significant = False
 
-        if control_cr > 0 and not row.is_control and control_exposures > 0 and row.exposures > 0:
-            lift = (current_cr - control_cr) / control_cr
+        if not row.is_control and control_exposures > 0 and row.exposures > 0:
+            if control_cr > 0:
+                lift = (current_cr - control_cr) / control_cr
+            elif current_cr > 0:
+                lift = float('inf')
 
             p1 = control_cr
             p2 = current_cr
@@ -199,8 +202,8 @@ async def get_experiment_report(
 
             if se > 0:
                 z_stat = (p2 - p1) / se
-                p_value = norm.sf(abs(z_stat)) * 2
-                is_significant = p_value < 0.05
+                p_value = float(norm.sf(abs(z_stat)) * 2)
+                is_significant = bool(p_value < 0.05)
 
         if row.is_control:
             status = "CONTROL"
@@ -211,6 +214,11 @@ async def get_experiment_report(
         else:
             status = "NEUTRAL"
 
+        if lift == float('inf'):
+            lift_str = "∞"
+        else:
+            lift_str = f"{round(lift * 100, 2)}%"
+
         report.append({
             "variant": row.variant_name,
             "is_control": row.is_control,
@@ -220,7 +228,7 @@ async def get_experiment_report(
                 "cr": round(current_cr, 4)
             },
             "analysis": {
-                "lift_percent": f"{round(lift * 100, 2)}%",
+                "lift_percent": lift_str,
                 "p_value": round(p_value, 4) if not row.is_control else None,
                 "is_significant": is_significant,
                 "status": status
