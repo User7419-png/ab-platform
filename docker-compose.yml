@@ -6,7 +6,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '4'
+          cpus: '1'
     ports:
       - "80:80"
     environment:
