@@ -1,7 +1,10 @@
+import math
 import secrets
 from datetime import datetime, UTC, timedelta
-from fastapi import APIRouter, Depends, Query,HTTPException, status
-from sqlalchemy import func, select, and_
+
+from fastapi import APIRouter, Depends, Query, HTTPException, status
+from scipy.stats import norm
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
@@ -129,7 +132,7 @@ async def get_experiment_report(
 ):
     """
     C-Report: FX-1. Сценарий получения агрегированной аналитики.
-    Считает конверсию по каждому варианту, окно отчёта и ConversionRate.
+    Z-тест
     """
 
     if not end_date:
@@ -156,30 +159,54 @@ async def get_experiment_report(
     result = await db.execute(query)
     rows = result.all()
 
-
+    control_exposures = 0
+    control_conversions = 0
     control_cr = 0.0
+
     for row in rows:
         if row.is_control:
+            control_exposures = row.exposures
+            control_conversions = row.conversions
             control_cr = (row.conversions / row.exposures) if row.exposures > 0 else 0.0
             break
 
-    if control_cr == 0.0 and rows:
+    if control_exposures == 0 and rows:
         first_row = rows[0]
+        control_exposures = first_row.exposures
+        control_conversions = first_row.conversions
         control_cr = (first_row.conversions / first_row.exposures) if first_row.exposures > 0 else 0.0
 
     report = []
     for row in rows:
-        current_cr = (row.conversions / row.exposures) if row.exposures > 0 else 0
-
+        current_cr = (row.conversions / row.exposures) if row.exposures > 0 else 0.0
         lift = 0.0
-        if control_cr > 0:
+        p_value = 1.0
+        is_significant = False
+
+        if control_cr > 0 and not row.is_control and control_exposures > 0 and row.exposures > 0:
             lift = (current_cr - control_cr) / control_cr
+
+            p1 = control_cr
+            p2 = current_cr
+            n1 = control_exposures
+            n2 = row.exposures
+
+            # Общая пропорция
+            p_pool = (control_conversions + row.conversions) / (n1 + n2)
+
+            # Стандартная ошибка
+            se = math.sqrt(p_pool * (1 - p_pool) * (1 / n1 + 1 / n2))
+
+            if se > 0:
+                z_stat = (p2 - p1) / se
+                p_value = norm.sf(abs(z_stat)) * 2
+                is_significant = p_value < 0.05
 
         if row.is_control:
             status = "CONTROL"
-        elif lift > 0.05:       # Прирост >5%
+        elif is_significant and lift > 0:
             status = "WINNER"
-        elif lift < -0.05:      # Просадка >5%
+        elif is_significant and lift < 0:
             status = "LOSER"
         else:
             status = "NEUTRAL"
@@ -194,6 +221,8 @@ async def get_experiment_report(
             },
             "analysis": {
                 "lift_percent": f"{round(lift * 100, 2)}%",
+                "p_value": round(p_value, 4) if not row.is_control else None,
+                "is_significant": is_significant,
                 "status": status
             }
         })
